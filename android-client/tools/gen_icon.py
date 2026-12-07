@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
-"""生成元良门店 APK 图标：蓝色渐变背景 + 手机/门店主题前景。"""
+"""生成元良门店 Android 与 Windows 图标：黑色背景 + 白色手机/门店标识。"""
 import os
 from PIL import Image, ImageDraw, ImageFilter
 
-OUT = "D:/android-build/app/src/main/res"
+ANDROID_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PROJECT_ROOT = os.path.dirname(ANDROID_ROOT)
+OUT = os.path.join(ANDROID_ROOT, "app", "src", "main", "res")
 
-# 品牌渐变（与登录页 .login-brand-icon 一致）
-C_TOP = (77, 163, 255)     # #4da3ff
-C_MID = (0, 122, 255)      # #007aff
-C_BOT = (0, 98, 204)       # #0062cc
+C_TOP = (0, 0, 0)
+C_MID = (0, 0, 0)
+C_BOT = (0, 0, 0)
 
 SS = 6  # 超采样倍数，保证缩放后抗锯齿
 
@@ -19,6 +20,8 @@ def lerp(a, b, t):
 
 def gradient(size, vertical=True):
     """生成对角渐变图。"""
+    if C_TOP == C_MID == C_BOT:
+        return Image.new("RGB", (size, size), C_TOP)
     img = Image.new("RGB", (size, size))
     px = img.load()
     for y in range(size):
@@ -38,7 +41,7 @@ def rounded_mask(size, radius):
 
 
 def draw_icon(size):
-    """绘制传统方形图标（含渐变圆角背景）。size 为目标边长。"""
+    """绘制传统方形图标（含黑色圆角背景）。size 为目标边长。"""
     S = size * SS
     g = gradient(S)
     mask = rounded_mask(S, int(S * 0.22))
@@ -144,19 +147,34 @@ DENSITIES = {
     "xxxhdpi": 192,
 }
 
+def save_desktop_icons():
+    """Write the same black-background artwork used by the APK to Electron."""
+    desktop_dir = os.path.join(PROJECT_ROOT, "desktop", "app")
+    os.makedirs(desktop_dir, exist_ok=True)
+    icon = draw_icon(512)
+    icon.save(os.path.join(desktop_dir, "icon.png"))
+    icon.save(
+        os.path.join(desktop_dir, "icon.ico"),
+        format="ICO",
+        sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)],
+    )
+
+
 if __name__ == "__main__":
     import sys
     preview_only = "--preview" in sys.argv
 
     if preview_only:
+        preview_dir = os.path.join(os.path.dirname(__file__), "preview")
+        os.makedirs(preview_dir, exist_ok=True)
         img = draw_icon(512)
-        img.save("D:/android-build/tools/icon_preview.png")
+        img.save(os.path.join(preview_dir, "icon_preview.png"))
         # 前景单独预览（深色背景衬托）
         fg = draw_foreground(512)
         bg = Image.new("RGBA", (512, 512), (20, 24, 40, 255))
         bg.alpha_composite(fg)
-        bg.convert("RGB").save("D:/android-build/tools/fg_preview.png")
-        print("preview saved")
+        bg.convert("RGB").save(os.path.join(preview_dir, "fg_preview.png"))
+        print("preview saved in", preview_dir)
     else:
         for density, size in DENSITIES.items():
             folder = os.path.join(OUT, "mipmap-" + density)
@@ -169,4 +187,5 @@ if __name__ == "__main__":
             os.makedirs(fg_folder, exist_ok=True)
             draw_foreground(fg_size).save(os.path.join(fg_folder, "ic_launcher_foreground.png"))
             print(density, "mipmap", size, "| foreground", fg_size, "saved")
+        save_desktop_icons()
         print("all mipmaps + adaptive foreground generated")
