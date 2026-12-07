@@ -1,0 +1,6 @@
+# git 钩子与 shell 脚本必须锁定为 LF。
+# 本机 core.autocrlf=true，Windows 上默认会把它们检出成 CRLF，
+# 导致钩子第一行变成 "#!/bin/sh\r"，git 执行时直接报 bad interpreter，
+# 钩子就静默失效了。
+scripts/git-hooks/** text eol=lf
+scripts/*.sh text eol=lf

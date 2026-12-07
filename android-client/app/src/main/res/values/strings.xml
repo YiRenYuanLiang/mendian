@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">元良门店</string>
+    <string name="server_url_hint">输入服务器地址，如 http://192.168.1.19:3000</string>
+    <string name="connect">连接系统</string>
+    <string name="settings">设置地址</string>
+    <string name="default_url">http://192.168.1.19:3000</string>
+    <string name="back_to_app">返回应用</string>
+    <string name="settings_entry">设置</string>
+</resources>

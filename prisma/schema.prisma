@@ -1,0 +1,1533 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// M0 基线表：系统配置。
+model SystemSetting {
+  key         String   @id
+  valueJson   Json     @map("value_json")
+  description String?
+  updatedBy   String?  @map("updated_by")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("system_settings")
+}
+
+/// M1：门店档案。长子店为总店（无店长），黎城店为分店（有店长）。
+model Store {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  shortName String?  @map("short_name")
+  type      String   @default("BRANCH") /// HEADQUARTERS | BRANCH
+  status    String   @default("ACTIVE") /// ACTIVE | INACTIVE
+  managerId String?  @map("manager_id") @db.Uuid
+  phone     String?
+  address   String?
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  manager             User?                  @relation("StoreManager", fields: [managerId], references: [id], onDelete: SetNull)
+  userRoles           UserRole[]
+  userStoreAccess     UserStoreAccess[]
+  products            Product[]
+  serialNumbers       ProductSerialNumber[]
+  suppliers           Supplier[]
+  employees           Employee[]
+  purchaseOrders      PurchaseOrder[]
+  inventories         Inventory[]
+  transactions        InventoryTransaction[]
+  transfersFrom       InventoryTransfer[]    @relation("TransferFrom")
+  transfersTo         InventoryTransfer[]    @relation("TransferTo")
+  stocktakings        StocktakingRecord[]
+  customers           Customer[]
+  salesOrders         SalesOrder[]
+  salesReturns        SalesReturn[]
+  commissionRules     CommissionRule[]
+  commissionRecords   CommissionRecord[]
+  financeAccounts     FinanceAccount[]
+  financeTransactions FinanceTransaction[]
+  receivables         Receivable[]
+  payables            Payable[]
+  reconciliations     CashReconciliation[]
+  workLogs            WorkLog[]
+  problems            ProblemReport[]
+  knowledgeArticles   KnowledgeArticle[]
+  carrierBusinesses   CarrierBusiness[]
+  carrierRebates      CarrierRebate[]
+  repairOrders        RepairOrder[]
+  tradeIns            TradeIn[]
+  discountApprovals   DiscountApproval[]
+
+  @@index([status])
+  @@map("stores")
+}
+
+/// M1：用户账号。
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  username           String    @unique
+  passwordHash       String    @map("password_hash")
+  displayName        String    @map("display_name")
+  phone              String?
+  email              String?
+  status             String    @default("ACTIVE") /// ACTIVE | DISABLED
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  failedAttempts     Int       @default(0) @map("failed_attempts")
+  lockedUntil        DateTime? @map("locked_until")
+  lastLoginAt        DateTime? @map("last_login_at")
+  lastLoginIp        String?   @map("last_login_ip")
+  passwordChangedAt  DateTime? @map("password_changed_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  userRoles           UserRole[]
+  storeAccess         UserStoreAccess[]
+  sessions            Session[]
+  managedStores       Store[]             @relation("StoreManager")
+  auditLogs           AuditLog[]          @relation("AuditActor")
+  employeeProfile     Employee?           @relation("UserEmployee")
+  workLogs            WorkLog[]           @relation("WorkLogAuthor")
+  workLogComments     WorkLogComment[]
+  problemsReported    ProblemReport[]     @relation("ProblemReporter")
+  problemsAssigned    ProblemReport[]     @relation("ProblemAssignee")
+  problemComments     ProblemComment[]
+  assignmentsMade     ProblemAssignment[] @relation("AssignmentBy")
+  assignmentsReceived ProblemAssignment[] @relation("AssignmentTo")
+  articles            KnowledgeArticle[]  @relation("ArticleAuthor")
+  articlesReviewed    KnowledgeArticle[]  @relation("ArticleReviewer")
+  attachments         Attachment[]
+
+  @@index([status])
+  @@map("users")
+}
+
+/// M1：角色（系统内置 + 可自定义）。
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  description String?
+  isSystem    Boolean  @default(false) @map("is_system")
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  userRoles       UserRole[]
+  rolePermissions RolePermission[]
+
+  @@map("roles")
+}
+
+/// M1：权限点（功能级）。
+model Permission {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  module      String
+  description String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  rolePermissions RolePermission[]
+
+  @@index([module])
+  @@map("permissions")
+}
+
+/// M1：用户—角色关联。storeId 为空表示全门店角色；非空表示仅在指定门店生效。
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  storeId   String?  @map("store_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role  Role   @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  store Store? @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId, storeId])
+  @@index([userId])
+  @@map("user_roles")
+}
+
+/// M1：角色—权限关联。
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+/// M1：用户可访问门店范围。老板/系统管理员默认全门店（由角色决定），其余按此表授权。
+model UserStoreAccess {
+  userId    String   @map("user_id") @db.Uuid
+  storeId   String   @map("store_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, storeId])
+  @@index([storeId])
+  @@map("user_store_access")
+}
+
+/// M1：登录会话。tokenHash 存 SHA-256 摘要，明文 token 只存在于用户 Cookie。
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  tokenHash  String    @unique @map("token_hash")
+  userId     String    @map("user_id") @db.Uuid
+  expiresAt  DateTime  @map("expires_at")
+  lastUsedAt DateTime  @default(now()) @map("last_used_at")
+  ip         String?
+  userAgent  String?   @map("user_agent")
+  revokedAt  DateTime? @map("revoked_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// M1：操作审计日志。只增不改不删。
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String?  @map("user_id") @db.Uuid
+  /// 门店归属（null = 全局操作如登录/用户管理）。不建 FK：审计表有不可变触发器，
+  /// ON DELETE SET NULL 会被拦截导致删门店失败；这里只作标记，查询端按范围过滤。
+  storeId    String?  @map("store_id") @db.Uuid
+  username   String
+  action     String
+  module     String
+  targetType String?  @map("target_type")
+  targetId   String?  @map("target_id")
+  detail     Json?
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  user User? @relation("AuditActor", fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId])
+  @@index([action])
+  @@index([module])
+  @@index([storeId, createdAt])
+  @@map("audit_logs")
+}
+
+/// M2：商品分类字典（新手机/二手机/配件/维修配件/其他商品）。系统级，全门店共享。
+model ProductCategory {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique
+  name        String
+  description String?
+  sortOrder   Int      @default(0) @map("sort_order")
+  isSystem    Boolean  @default(true) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  products Product[]
+
+  @@map("product_categories")
+}
+
+/// M2：供应商档案。
+model Supplier {
+  id            String   @id @default(uuid()) @db.Uuid
+  code          String   @unique
+  name          String
+  contactPerson String?  @map("contact_person")
+  phone         String?
+  address       String?
+  bankAccount   String?  @map("bank_account")
+  status        String   @default("ACTIVE") /// ACTIVE | INACTIVE
+  storeId       String   @map("store_id") @db.Uuid
+  notes         String?
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  store          Store           @relation(fields: [storeId], references: [id])
+  products       Product[]
+  purchaseOrders PurchaseOrder[]
+  payables       Payable[]
+
+  @@index([storeId])
+  @@index([status])
+  @@map("suppliers")
+}
+
+/// M2：商品档案（SKU 级）。二手机另见 ProductSerialNumber 单台档案。
+model Product {
+  id           String   @id @default(uuid()) @db.Uuid
+  sku          String   @unique
+  categoryId   String   @map("category_id") @db.Uuid
+  storeId      String   @map("store_id") @db.Uuid
+  name         String
+  brand        String?
+  model        String?
+  color        String?
+  capacity     String?
+  supplierId   String?  @map("supplier_id") @db.Uuid
+  purchaseCost Decimal? @map("purchase_cost") @db.Decimal(18, 2)
+  salePrice    Decimal? @map("sale_price") @db.Decimal(18, 2)
+  status       String   @default("ACTIVE") /// ACTIVE | INACTIVE
+  notes        String?
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  category         ProductCategory         @relation(fields: [categoryId], references: [id])
+  store            Store                   @relation(fields: [storeId], references: [id])
+  supplier         Supplier?               @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  serialNumbers    ProductSerialNumber[]
+  purchaseItems    PurchaseItem[]
+  inventories      Inventory[]
+  transactions     InventoryTransaction[]
+  transferItems    InventoryTransferItem[]
+  stocktakingItems StocktakingItem[]
+  salesItems       SalesItem[]
+  salesReturnItems SalesReturnItem[]
+  repairParts      RepairPart[]
+  salesGifts       SalesGift[]
+
+  @@index([storeId])
+  @@index([categoryId])
+  @@index([supplierId])
+  @@index([status])
+  @@map("products")
+}
+
+/// M2：单台设备档案。IMEI 唯一约束，二手机按单台独立建档。
+model ProductSerialNumber {
+  id           String   @id @default(uuid()) @db.Uuid
+  imei         String   @unique
+  imei2        String?  @map("imei2")
+  productId    String   @map("product_id") @db.Uuid
+  storeId      String   @map("store_id") @db.Uuid
+  status       String   @default("IN_STOCK") /// IN_STOCK | SOLD | REPAIR | TRANSFER | DISABLED
+  grade        String?
+  purchaseCost Decimal? @map("purchase_cost") @db.Decimal(18, 2)
+  notes        String?
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  product           Product                @relation(fields: [productId], references: [id])
+  store             Store                  @relation(fields: [storeId], references: [id])
+  transactions      InventoryTransaction[]
+  salesItems        SalesItem[]
+  salesReturnItems  SalesReturnItem[]
+  carrierBusinesses CarrierBusiness[]
+  /// 以旧换新收进来的旧机，验机后生成的设备档案
+  tradeIns          TradeIn[]
+
+  @@index([storeId])
+  @@index([productId])
+  @@index([status])
+  @@map("product_serial_numbers")
+}
+
+/// M2：员工档案（人事信息）。登录账号见 User，两者通过 userId 一对一关联（可选）。
+model Employee {
+  id         String    @id @default(uuid()) @db.Uuid
+  employeeNo String?   @unique @map("employee_no")
+  name       String
+  storeId    String    @map("store_id") @db.Uuid
+  userId     String?   @unique @map("user_id") @db.Uuid
+  position   String?
+  phone      String?
+  email      String?
+  hireDate   DateTime? @map("hire_date")
+  status     String    @default("ACTIVE") /// ACTIVE | LEFT
+  notes      String?
+  createdBy  String?   @map("created_by")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  store             Store                  @relation(fields: [storeId], references: [id])
+  user              User?                  @relation("UserEmployee", fields: [userId], references: [id], onDelete: SetNull)
+  /// 作为主销售的销售单
+  salesOrders       SalesOrder[]           @relation("SalesOrderMainSales")
+  /// 作为开单员工的销售单
+  createdSalesOrders SalesOrder[]          @relation("SalesOrderCreator")
+  /// 参与的销售单（含协助销售）
+  participations    SalesParticipant[]
+  commissionRules   CommissionRule[]
+  commissionRecords CommissionRecord[]
+  carrierBusinesses CarrierBusiness[]
+  repairOrders      RepairOrder[]
+
+  @@index([storeId])
+  @@index([status])
+  @@map("employees")
+}
+
+// ==================== M3：采购与库存 ====================
+
+/// M3：单号序列。key=前缀+日期（如 CG-20261205），按日重置、并发安全。
+model DocSequence {
+  key     String @id
+  nextVal Int    @default(1) @map("next_val")
+
+  @@map("doc_sequences")
+}
+
+/// M3：库存台账（门店 × 商品唯一）。avgCost 为移动加权平均成本。
+model Inventory {
+  id             String   @id @default(uuid()) @db.Uuid
+  storeId        String   @map("store_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  quantity       Int      @default(0) /// 在库数量
+  lockedQuantity Int      @default(0) @map("locked_quantity") /// 锁定数量（销售预留，M4 使用）
+  avgCost        Decimal  @default(0) @map("avg_cost") @db.Decimal(18, 4) /// 移动加权平均单位成本
+  totalCost      Decimal  @default(0) @map("total_cost") @db.Decimal(18, 2) /// 库存总成本
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  store   Store   @relation(fields: [storeId], references: [id])
+  product Product @relation(fields: [productId], references: [id])
+
+  @@unique([storeId, productId])
+  @@index([storeId])
+  @@index([productId])
+  @@map("inventory")
+}
+
+/// M3：库存流水。只增不改不删（数据库触发器强制），每笔数量变动都留痕。
+model InventoryTransaction {
+  id             String   @id @default(uuid()) @db.Uuid
+  storeId        String   @map("store_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  serialNumberId String?  @map("serial_number_id") @db.Uuid
+  type           String /// PURCHASE_IN | PURCHASE_RETURN | TRANSFER_OUT | TRANSFER_IN | STOCKTAKE_GAIN | STOCKTAKE_LOSS | SALE_OUT | SALE_RETURN | REPAIR_OUT | REPAIR_RETURN | ADJUST
+  quantity       Int /// 有符号：入库为正，出库为负
+  beforeQty      Int      @map("before_qty")
+  afterQty       Int      @map("after_qty")
+  unitCost       Decimal  @map("unit_cost") @db.Decimal(18, 4) /// 本次入库/出库单价
+  beforeCost     Decimal  @map("before_cost") @db.Decimal(18, 4) /// 变动前平均成本
+  afterCost      Decimal  @map("after_cost") @db.Decimal(18, 4) /// 变动后平均成本
+  amount         Decimal  @map("amount") @db.Decimal(18, 2) /// 本次变动金额（绝对值）
+  documentType   String   @map("document_type") /// PURCHASE_ORDER | INVENTORY_TRANSFER | STOCKTAKING | SALES_ORDER | REPAIR_ORDER | MANUAL
+  documentId     String   @map("document_id")
+  documentNo     String   @map("document_no")
+  reason         String?
+  operatorId     String?  @map("operator_id") @db.Uuid
+  operator       String /// 操作人用户名（冗余，防账号删除丢失）
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  store        Store                @relation(fields: [storeId], references: [id])
+  product      Product              @relation(fields: [productId], references: [id])
+  serialNumber ProductSerialNumber? @relation(fields: [serialNumberId], references: [id])
+
+  @@index([storeId, createdAt])
+  @@index([productId, createdAt])
+  @@index([documentType, documentId])
+  @@index([serialNumberId])
+  @@index([type])
+  @@map("inventory_transactions")
+}
+
+/// M3：采购订单。
+model PurchaseOrder {
+  id             String   @id @default(uuid()) @db.Uuid
+  orderNo        String   @unique @map("order_no")
+  storeId        String   @map("store_id") @db.Uuid
+  supplierId     String   @map("supplier_id") @db.Uuid
+  status         String   @default("DRAFT") /// DRAFT | ORDERED | PARTIAL | RECEIVED | RETURNED | CANCELLED
+  orderDate      DateTime @map("order_date")
+  totalAmount    Decimal  @default(0) @map("total_amount") @db.Decimal(18, 2)
+  receivedAmount Decimal  @default(0) @map("received_amount") @db.Decimal(18, 2)
+  notes          String?
+  createdBy      String?  @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  store    Store          @relation(fields: [storeId], references: [id])
+  supplier Supplier       @relation(fields: [supplierId], references: [id])
+  items    PurchaseItem[]
+
+  @@index([storeId, status])
+  @@index([supplierId])
+  @@map("purchase_orders")
+}
+
+/// M3：采购订单明细。
+model PurchaseItem {
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  productId   String   @map("product_id") @db.Uuid
+  quantity    Int /// 订购数量
+  receivedQty Int      @default(0) @map("received_qty") /// 已入库数量
+  returnedQty Int      @default(0) @map("returned_qty") /// 已退货数量
+  unitCost    Decimal  @map("unit_cost") @db.Decimal(18, 2)
+  amount      Decimal  @map("amount") @db.Decimal(18, 2)
+  notes       String?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  order   PurchaseOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product       @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("purchase_items")
+}
+
+/// M3：门店调拨单。
+model InventoryTransfer {
+  id           String   @id @default(uuid()) @db.Uuid
+  transferNo   String   @unique @map("transfer_no")
+  fromStoreId  String   @map("from_store_id") @db.Uuid
+  toStoreId    String   @map("to_store_id") @db.Uuid
+  status       String   @default("DRAFT") /// DRAFT | TRANSFERRED | CANCELLED
+  transferDate DateTime @map("transfer_date")
+  notes        String?
+  createdBy    String?  @map("created_by")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  fromStore Store                   @relation("TransferFrom", fields: [fromStoreId], references: [id])
+  toStore   Store                   @relation("TransferTo", fields: [toStoreId], references: [id])
+  items     InventoryTransferItem[]
+
+  @@index([fromStoreId])
+  @@index([toStoreId])
+  @@index([status])
+  @@map("inventory_transfers")
+}
+
+/// M3：调拨明细。
+model InventoryTransferItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  transferId String   @map("transfer_id") @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  quantity   Int
+  unitCost   Decimal  @map("unit_cost") @db.Decimal(18, 4) /// 调出时源门店平均成本
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  transfer InventoryTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product           @relation(fields: [productId], references: [id])
+
+  @@index([transferId])
+  @@map("inventory_transfer_items")
+}
+
+/// M3：盘点单。
+model StocktakingRecord {
+  id          String    @id @default(uuid()) @db.Uuid
+  recordNo    String    @unique @map("record_no")
+  storeId     String    @map("store_id") @db.Uuid
+  status      String    @default("DRAFT") /// DRAFT | CONFIRMED | CANCELLED
+  takingDate  DateTime  @map("taking_date")
+  notes       String?
+  createdBy   String?   @map("created_by")
+  confirmedBy String?   @map("confirmed_by")
+  confirmedAt DateTime? @map("confirmed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  store Store             @relation(fields: [storeId], references: [id])
+  items StocktakingItem[]
+
+  @@index([storeId, status])
+  @@map("stocktaking_records")
+}
+
+/// M3：盘点明细。差异=实盘-账面，确认时生成盘盈/盘亏流水。
+model StocktakingItem {
+  id         String   @id @default(uuid()) @db.Uuid
+  recordId   String   @map("record_id") @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  systemQty  Int      @map("system_qty") /// 账面数量（建单时快照）
+  actualQty  Int      @map("actual_qty") /// 实盘数量
+  difference Int      @map("difference") /// 差异 = actual - system
+  unitCost   Decimal  @map("unit_cost") @db.Decimal(18, 4) /// 差异单价
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  record  StocktakingRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  product Product           @relation(fields: [productId], references: [id])
+
+  @@index([recordId])
+  @@map("stocktaking_items")
+}
+
+// ==================== M4：销售与收银 ====================
+
+/// M4：客户档案（最小必要原则）。完整客户管理在第二期扩展。
+model Customer {
+  id        String   @id @default(uuid()) @db.Uuid
+  storeId   String   @map("store_id") @db.Uuid
+  name      String
+  phone     String?
+  source    String? /// 客户来源：门店自然客流 | 老客介绍 | 线上 | 其他
+  /// 客户类型：NEW 新客户 | RETURNING 老客户
+  /// 开单时按「该客户在本门店有无历史成交」自动判定并固化
+  customerType String @default("NEW") @map("customer_type")
+  notes     String?
+  createdBy String?  @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  store             Store             @relation(fields: [storeId], references: [id])
+  orders            SalesOrder[]
+  receivables       Receivable[]
+  carrierBusinesses CarrierBusiness[]
+  repairOrders      RepairOrder[]
+  tradeIns          TradeIn[]
+
+  @@index([storeId])
+  @@index([phone])
+  @@map("customers")
+}
+
+/// M4：销售订单。开单即完成（扣库存+收款+财务+业绩+提成同事务）。
+model SalesOrder {
+  id             String   @id @default(uuid()) @db.Uuid
+  orderNo        String   @unique @map("order_no")
+  storeId        String   @map("store_id") @db.Uuid
+  customerId     String?  @map("customer_id") @db.Uuid
+  salespersonId  String?  @map("salesperson_id") @db.Uuid /// 主销售员（员工档案）
+  /// 开单员工：谁在收银台开的这张单，与主销售可能不是同一人
+  createdByEmployeeId String? @map("created_by_employee_id") @db.Uuid
+  status         String   @default("COMPLETED") /// COMPLETED | PARTIAL_PAID | PARTIAL_REFUNDED | REFUNDED | CANCELLED
+  /// 订单类型：NORMAL 普通销售 | TRADE_IN 以旧换新
+  orderType      String   @default("NORMAL") @map("order_type")
+  orderDate      DateTime @map("order_date")
+  subtotalAmount Decimal  @default(0) @map("subtotal_amount") @db.Decimal(18, 2) /// 折扣前小计
+  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(18, 2) /// 折扣合计（不含以旧换新抵扣）
+  totalAmount    Decimal  @default(0) @map("total_amount") @db.Decimal(18, 2) /// 应收金额 = 小计 - 折扣
+  paidAmount     Decimal  @default(0) @map("paid_amount") @db.Decimal(18, 2) /// 实收金额（不含旧机抵扣）
+  /// 以旧换新抵扣金额：旧机回收价抵扣的部分。
+  /// 单独记账，绝不计入 discountAmount —— 否则旧机成本会伪装成销售折扣，
+  /// 毛利和业绩口径全错。
+  tradeInAmount  Decimal  @default(0) @map("trade_in_amount") @db.Decimal(18, 2)
+  refundedAmount Decimal  @default(0) @map("refunded_amount") @db.Decimal(18, 2) /// 已退款金额
+  costAmount     Decimal  @default(0) @map("cost_amount") @db.Decimal(18, 2) /// 销售成本合计
+  grossProfit    Decimal  @default(0) @map("gross_profit") @db.Decimal(18, 2) /// 毛利 = 应收 - 成本
+  discountRate   Decimal? @map("discount_rate") @db.Decimal(5, 4) /// 整单折扣率（如 0.9000 = 9 折）
+  /// 优惠原因：低于权限折扣或大额优惠时必填，便于事后审计
+  discountReason String?  @map("discount_reason")
+  /// 超权限折扣审批单号：折扣低于员工权限时必须先审批通过
+  approvalId     String?  @map("approval_id") @db.Uuid
+  /// 幂等键：前端每次开单生成唯一值，重复提交时带上同一个值，
+  /// 后端据此拦截「用户连点两次 / 网络重试」造成的重复开单。
+  idempotencyKey String?  @unique @map("idempotency_key")
+  /// 保修期限（天），0 表示无保修
+  warrantyDays   Int      @default(0) @map("warranty_days")
+  /// 售后承诺文本
+  afterSalesPromise String? @map("after_sales_promise")
+  /// 客户签收时间（未签收为 null）
+  signedAt       DateTime? @map("signed_at")
+  notes          String?
+  createdBy      String?  @map("created_by")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  store             Store              @relation(fields: [storeId], references: [id])
+  customer          Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  salesperson       Employee?          @relation("SalesOrderMainSales", fields: [salespersonId], references: [id], onDelete: SetNull)
+  createdByEmployee Employee?          @relation("SalesOrderCreator", fields: [createdByEmployeeId], references: [id], onDelete: SetNull)
+  items             SalesItem[]
+  payments          SalesPayment[]
+  returns           SalesReturn[]
+  commissions       CommissionRecord[]
+  carrierBusinesses CarrierBusiness[]
+  /// 参与人：主销售 + 协助销售，含业绩分配比例
+  participants      SalesParticipant[]
+  /// 赠品
+  gifts             SalesGift[]
+  /// 以旧换新回收单（一张销售单最多关联一张）
+  tradeIn           TradeIn?
+  /// 超权限折扣审批
+  approval          DiscountApproval?
+
+  @@index([storeId, status])
+  @@index([orderDate])
+  @@index([customerId])
+  @@index([salespersonId])
+  @@index([createdByEmployeeId])
+  @@map("sales_orders")
+}
+
+/// 销售参与人：一笔订单可多人参与，按比例分配业绩与提成。
+///
+/// 业绩分配比例合计必须为 1（100%）。主销售默认拿大头，
+/// 协助销售按贡献分配。提成按各自比例拆分到人。
+model SalesParticipant {
+  id         String   @id @default(uuid()) @db.Uuid
+  orderId    String   @map("order_id") @db.Uuid
+  employeeId String   @map("employee_id") @db.Uuid
+  /// ROLE_MAIN 主销售 | ROLE_ASSIST 协助销售
+  role       String   @default("ROLE_MAIN")
+  /// 业绩分配比例（0.6000 = 60%），同一订单合计必须为 1
+  shareRatio Decimal  @map("share_ratio") @db.Decimal(5, 4)
+  notes      String?
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  order    SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  employee Employee   @relation(fields: [employeeId], references: [id])
+
+  @@unique([orderId, employeeId])
+  @@index([employeeId])
+  @@map("sales_participants")
+}
+
+/// 赠品：随单赠送，不计收入但要扣库存、记成本。
+///
+/// 赠品成本计入订单成本（拉低毛利），但不算销售额，
+/// 也不参与提成基数。
+model SalesGift {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  /// 赠品可以是系统内商品（走库存扣减），也可以是随手送的小东西
+  productId String?  @map("product_id") @db.Uuid
+  name      String
+  quantity  Int      @default(1)
+  unitCost  Decimal  @default(0) @map("unit_cost") @db.Decimal(18, 4)
+  costAmount Decimal @default(0) @map("cost_amount") @db.Decimal(18, 2)
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  order   SalesOrder @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product?   @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@map("sales_gifts")
+}
+
+/// 以旧换新回收单：客户用旧机抵扣新机价款。
+///
+/// 【财务口径】旧机回收价是「收购成本」，不是销售折扣。
+/// 抵扣金额单独记在 SalesOrder.tradeInAmount，
+/// 绝不能计入 discountAmount —— 否则旧机成本会伪装成让利，
+/// 毛利、业绩、提成全部算错。
+model TradeIn {
+  id        String   @id @default(uuid()) @db.Uuid
+  tradeInNo String   @unique @map("trade_in_no")
+  storeId   String   @map("store_id") @db.Uuid
+  orderId   String?  @unique @map("order_id") @db.Uuid /// 关联的销售单
+  customerId String? @map("customer_id") @db.Uuid
+  /// 旧机信息
+  brand     String?
+  model     String?
+  imei      String?
+  /// 验机结果：GRADE_A | GRADE_B | GRADE_C | REJECTED
+  grade     String   @default("GRADE_A")
+  /// 验机备注（屏幕碎、电池老化等）
+  inspectionNotes String? @map("inspection_notes")
+  /// 回收价（我们付给客户的钱，即收购成本）
+  recyclePrice Decimal @default(0) @map("recycle_price") @db.Decimal(18, 2)
+  /// 实际抵扣金额（可小于回收价，差额是客户自己承担的部分）
+  deductAmount Decimal @default(0) @map("deduct_amount") @db.Decimal(18, 2)
+  /// 旧机入库后生成的设备档案（二手机再次销售要用）
+  serialNumberId String? @map("serial_number_id") @db.Uuid
+  /// PENDING 待验机 | ACCEPTED 已收 | REJECTED 已拒收
+  status    String   @default("ACCEPTED")
+  createdBy String?  @map("created_by")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  store        Store                 @relation(fields: [storeId], references: [id])
+  order        SalesOrder?           @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  customer     Customer?             @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  serialNumber ProductSerialNumber?  @relation(fields: [serialNumberId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, status])
+  @@index([imei])
+  @@map("trade_ins")
+}
+
+/// 超权限折扣审批单。
+///
+/// 员工折扣低于权限时，必须先建审批单、由有权限的人批准，
+/// 批准后开单时带上 approvalId，后端校验通过才放行。
+/// 杜绝前端自行改价绕过权限。
+model DiscountApproval {
+  id          String    @id @default(uuid()) @db.Uuid
+  approvalNo  String    @unique @map("approval_no")
+  storeId     String    @map("store_id") @db.Uuid
+  orderId     String?   @unique @map("order_id") @db.Uuid
+  /// 申请时的折扣率与金额快照
+  subtotalAmount Decimal @map("subtotal_amount") @db.Decimal(18, 2)
+  totalAmount    Decimal @map("total_amount") @db.Decimal(18, 2)
+  discountRate   Decimal @map("discount_rate") @db.Decimal(5, 4)
+  reason      String
+  /// PENDING 待审批 | APPROVED 已批准 | REJECTED 已拒绝
+  status      String    @default("PENDING")
+  requestedBy String    @map("requested_by")
+  requestedByEmployeeId String? @map("requested_by_employee_id") @db.Uuid
+  approvedBy  String?   @map("approved_by")
+  approvedAt  DateTime? @map("approved_at")
+  rejectReason String?  @map("reject_reason")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  store  Store       @relation(fields: [storeId], references: [id])
+  order  SalesOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, status])
+  @@map("discount_approvals")
+}
+
+/// M4：销售明细。记录销售价、出库成本与行毛利。
+model SalesItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  serialNumberId String?  @map("serial_number_id") @db.Uuid /// 二手机单台设备
+  /// 业务类型快照：NEW_PHONE | USED_PHONE | ACCESSORY
+  /// 下单时固化，之后改商品分类不影响历史单据的提成与报表口径
+  businessType   String?  @map("business_type")
+  /// 商品名称/型号/颜色/容量快照：商品资料后续被改或停用，历史单据仍能还原
+  productSnapshot Json?   @map("product_snapshot")
+  quantity       Int
+  unitPrice      Decimal  @map("unit_price") @db.Decimal(18, 2) /// 原销售单价
+  discountAmount Decimal  @default(0) @map("discount_amount") @db.Decimal(18, 2) /// 行折扣
+  amount         Decimal  @map("amount") @db.Decimal(18, 2) /// 行实收金额（成交价）
+  unitCost       Decimal  @map("unit_cost") @db.Decimal(18, 4) /// 出库时单位成本
+  costAmount     Decimal  @map("cost_amount") @db.Decimal(18, 2) /// 行成本合计
+  grossProfit    Decimal  @map("gross_profit") @db.Decimal(18, 2) /// 行毛利
+  refundedQty    Int      @default(0) @map("refunded_qty") /// 已退货数量
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  order        SalesOrder           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product      Product              @relation(fields: [productId], references: [id])
+  serialNumber ProductSerialNumber? @relation(fields: [serialNumberId], references: [id])
+  returnItems  SalesReturnItem[]
+  commissions  CommissionRecord[]
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([serialNumberId])
+  @@index([businessType])
+  @@map("sales_items")
+}
+
+/// M4：收款/退款记录。一笔订单支持多种支付方式组合。
+model SalesPayment {
+  id          String   @id @default(uuid()) @db.Uuid
+  orderId     String   @map("order_id") @db.Uuid
+  returnId    String?  @map("return_id") @db.Uuid /// 退款时关联退货单
+  type        String   @default("PAYMENT") /// PAYMENT 收款 | REFUND 退款
+  method      String /// CASH | WECHAT | ALIPAY | BANK_CARD | OTHER
+  /// 收款阶段：DEPOSIT 定金 | BALANCE 尾款 | FULL 全款
+  /// 定金单先收一部分，尾款后续在应收模块核销
+  stage       String   @default("FULL")
+  amount      Decimal  @db.Decimal(18, 2)
+  accountId   String?  @map("account_id") @db.Uuid /// 入账资金账户
+  referenceNo String?  @map("reference_no") /// 支付流水号
+  /// 操作员工（谁收的钱），与开单人可能不同
+  operatorEmployeeId String? @map("operator_employee_id") @db.Uuid
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  order   SalesOrder      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  ret     SalesReturn?    @relation(fields: [returnId], references: [id], onDelete: SetNull)
+  account FinanceAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([method])
+  @@map("sales_payments")
+}
+
+/// M4：销售退货单（退货退款反向流程）。
+///
+/// 【验收后入库】退货商品必须先验收，验收通过才重新入库。
+/// 状态流转：PENDING_INSPECTION 待验收 → INSPECTED 已验收 → COMPLETED 已完成
+/// （退款与入库在同一事务，验收不通过则走 REJECTED 不入库）。
+model SalesReturn {
+  id          String   @id @default(uuid()) @db.Uuid
+  returnNo    String   @unique @map("return_no")
+  orderId     String   @map("order_id") @db.Uuid
+  storeId     String   @map("store_id") @db.Uuid
+  /// PENDING_INSPECTION 待验收 | COMPLETED 已完成 | REJECTED 验收不通过 | CANCELLED
+  status      String   @default("PENDING_INSPECTION")
+  returnDate  DateTime @map("return_date")
+  totalAmount Decimal  @default(0) @map("total_amount") @db.Decimal(18, 2) /// 退款金额
+  costAmount  Decimal  @default(0) @map("cost_amount") @db.Decimal(18, 2) /// 退回成本
+  reason      String?
+  /// 验收人（员工档案）与验收时间
+  inspectedBy String?  @map("inspected_by")
+  inspectedAt DateTime? @map("inspected_at")
+  inspectionNotes String? @map("inspection_notes")
+  /// 审批人：退款需审批时记录
+  approvedBy  String?  @map("approved_by")
+  /// 操作人（谁办的退货）
+  operatorEmployeeId String? @map("operator_employee_id") @db.Uuid
+  createdBy   String?  @map("created_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  order    SalesOrder        @relation(fields: [orderId], references: [id])
+  store    Store             @relation(fields: [storeId], references: [id])
+  items    SalesReturnItem[]
+  payments SalesPayment[]
+
+  @@index([orderId])
+  @@index([storeId, status])
+  @@map("sales_returns")
+}
+
+/// M4：退货明细。
+model SalesReturnItem {
+  id             String   @id @default(uuid()) @db.Uuid
+  returnId       String   @map("return_id") @db.Uuid
+  orderItemId    String   @map("order_item_id") @db.Uuid
+  productId      String   @map("product_id") @db.Uuid
+  serialNumberId String?  @map("serial_number_id") @db.Uuid
+  quantity       Int
+  amount         Decimal  @db.Decimal(18, 2) /// 退款金额
+  unitCost       Decimal  @map("unit_cost") @db.Decimal(18, 4)
+  costAmount     Decimal  @map("cost_amount") @db.Decimal(18, 2)
+  /// 单行验收结果：PASS 可入库 | FAIL 不可入库（损坏/配件缺失）
+  /// 二手机还须复检 IMEI 与设备状态
+  inspectionResult String? @map("inspection_result")
+  /// 复检后的设备状态（二手机）：IN_STOCK 可再售 | DISABLED 报废
+  restoredStatus String?  @map("restored_status")
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  ret          SalesReturn          @relation(fields: [returnId], references: [id], onDelete: Cascade)
+  orderItem    SalesItem            @relation(fields: [orderItemId], references: [id])
+  product      Product              @relation(fields: [productId], references: [id])
+  serialNumber ProductSerialNumber? @relation(fields: [serialNumberId], references: [id])
+
+  @@index([returnId])
+  @@index([orderItemId])
+  @@map("sales_return_items")
+}
+
+/// M4：提成规则。按业务类型 + 门店 + 员工三维配置，保留历史版本。
+model CommissionRule {
+  id            String    @id @default(uuid()) @db.Uuid
+  businessType  String    @map("business_type") /// NEW_PHONE | USED_PHONE | ACCESSORY | REPAIR
+  storeId       String?   @map("store_id") @db.Uuid /// 空 = 全门店
+  employeeId    String?   @map("employee_id") @db.Uuid /// 空 = 全员工
+  method        String /// FIXED 固定金额 | RATE_SALES 销售额比例 | RATE_PROFIT 利润比例
+  value         Decimal   @db.Decimal(18, 4) /// FIXED = 金额；RATE_* = 比例（0.0300 = 3%）
+  version       Int       @default(1)
+  isActive      Boolean   @default(true) @map("is_active")
+  effectiveFrom DateTime  @map("effective_from")
+  effectiveTo   DateTime? @map("effective_to")
+  notes         String?
+  createdBy     String?   @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  store    Store?             @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  employee Employee?          @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  records  CommissionRecord[]
+
+  @@index([businessType, isActive])
+  @@index([storeId])
+  @@index([employeeId])
+  @@map("commission_rules")
+}
+
+/// M4：提成记录。随销售单生成，存规则快照，后续改规则不影响历史提成。
+/// M8：运营商业务没有销售单，orderId 允许为空，改为关联 carrierBusinessId。
+/// M9：维修单同样没有销售单，增加 repairOrderId。
+model CommissionRecord {
+  id                String    @id @default(uuid()) @db.Uuid
+  orderId           String?   @map("order_id") @db.Uuid
+  orderItemId       String?   @map("order_item_id") @db.Uuid
+  carrierBusinessId String?   @map("carrier_business_id") @db.Uuid
+  repairOrderId     String?   @map("repair_order_id") @db.Uuid
+  employeeId        String    @map("employee_id") @db.Uuid
+  storeId           String    @map("store_id") @db.Uuid
+  ruleId            String?   @map("rule_id") @db.Uuid
+  ruleSnapshot      Json      @map("rule_snapshot") /// 规则快照（业务类型/方式/数值/版本）
+  baseAmount        Decimal   @map("base_amount") @db.Decimal(18, 2) /// 计提基数（销售额或利润）
+  commissionAmount  Decimal   @map("commission_amount") @db.Decimal(18, 2)
+  status            String    @default("PENDING") /// PENDING 待发放 | SETTLED 已发放 | CANCELLED 已冲销
+  settledAt         DateTime? @map("settled_at")
+  notes             String?
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  order           SalesOrder?      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem       SalesItem?       @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  carrierBusiness CarrierBusiness? @relation(fields: [carrierBusinessId], references: [id], onDelete: Cascade)
+  repairOrder     RepairOrder?     @relation(fields: [repairOrderId], references: [id], onDelete: Cascade)
+  employee        Employee         @relation(fields: [employeeId], references: [id])
+  store           Store            @relation(fields: [storeId], references: [id])
+  rule            CommissionRule?  @relation(fields: [ruleId], references: [id], onDelete: SetNull)
+
+  @@index([employeeId, status])
+  @@index([orderId])
+  @@index([storeId])
+  @@index([carrierBusinessId])
+  @@index([repairOrderId])
+  @@map("commission_records")
+}
+
+/// M4：资金账户（M5 扩展：可新建/停用，余额只能通过流水变动）。
+model FinanceAccount {
+  id        String   @id @default(uuid()) @db.Uuid
+  storeId   String   @map("store_id") @db.Uuid
+  name      String
+  type      String /// CASH | WECHAT | ALIPAY | BANK | OTHER
+  balance   Decimal  @default(0) @db.Decimal(18, 2)
+  status    String   @default("ACTIVE") /// ACTIVE | INACTIVE
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  store             Store                @relation(fields: [storeId], references: [id])
+  transactions      FinanceTransaction[]
+  payments          SalesPayment[]
+  reconciliations   CashReconciliation[]
+  carrierBusinesses CarrierBusiness[]
+  repairOrders      RepairOrder[]
+
+  @@index([storeId])
+  @@map("finance_accounts")
+}
+
+/// M4：财务流水（M5 扩展：业务日期、费用分类、对方单位、应收应付核销）。只增不改不删（数据库触发器强制）。
+model FinanceTransaction {
+  id                String   @id @default(uuid()) @db.Uuid
+  storeId           String   @map("store_id") @db.Uuid
+  accountId         String   @map("account_id") @db.Uuid
+  direction         String /// IN 收入 | OUT 支出
+  category          String /// SALE | SALE_REFUND | EXPENSE | OTHER_INCOME | RECEIVABLE_RECEIPT | PAYABLE_PAYMENT | TRANSFER_IN | TRANSFER_OUT | OPENING | ADJUST | CARRIER_INCOME | CARRIER_REBATE | REPAIR_INCOME
+  amount            Decimal  @db.Decimal(18, 2)
+  balanceAfter      Decimal  @map("balance_after") @db.Decimal(18, 2)
+  documentType      String   @map("document_type") /// SALES_ORDER | SALES_RETURN | MANUAL | RECEIVABLE | PAYABLE | RECONCILIATION | ACCOUNT_OPENING | CARRIER_BUSINESS | CARRIER_REBATE | REPAIR_ORDER
+  documentId        String   @map("document_id")
+  documentNo        String   @map("document_no")
+  notes             String?
+  operatorId        String?  @map("operator_id") @db.Uuid
+  operator          String /// 操作人用户名（冗余，防账号删除丢失）
+  createdAt         DateTime @default(now()) @map("created_at")
+  /// M5：业务发生日期（可与记账时间不同，如补录上月房租）。必须显式传入。
+  transactionDate   DateTime @map("transaction_date") @db.Date
+  /// M5：费用/收入分类（日常收支登记用）。
+  expenseCategoryId String?  @map("expense_category_id") @db.Uuid
+  /// M5：对方单位/个人名称。
+  counterparty      String?
+  /// M5：关联的应收单（收款核销）。
+  receivableId      String?  @map("receivable_id") @db.Uuid
+  /// M5：关联的应付单（付款核销）。
+  payableId         String?  @map("payable_id") @db.Uuid
+  /// M8：关联的运营商返利台账（到账核销）。
+  carrierRebateId   String?  @map("carrier_rebate_id") @db.Uuid
+
+  store           Store            @relation(fields: [storeId], references: [id])
+  account         FinanceAccount   @relation(fields: [accountId], references: [id])
+  expenseCategory ExpenseCategory? @relation(fields: [expenseCategoryId], references: [id], onDelete: SetNull)
+  receivable      Receivable?      @relation(fields: [receivableId], references: [id], onDelete: SetNull)
+  payable         Payable?         @relation(fields: [payableId], references: [id], onDelete: SetNull)
+  carrierRebate   CarrierRebate?   @relation(fields: [carrierRebateId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, createdAt])
+  @@index([accountId, createdAt])
+  @@index([documentType, documentId])
+  @@index([storeId, transactionDate])
+  @@index([category])
+  @@index([receivableId])
+  @@index([payableId])
+  @@index([carrierRebateId])
+  @@map("finance_transactions")
+}
+
+// ==================== M5：基础财务 ====================
+
+/// M5：费用/收入分类字典（系统级，两店共用）。
+model ExpenseCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique
+  name      String
+  direction String   @default("OUT") /// IN 收入类 | OUT 支出类
+  sortOrder Int      @default(0) @map("sort_order")
+  isSystem  Boolean  @default(false) @map("is_system")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  transactions FinanceTransaction[]
+
+  @@index([direction, isActive])
+  @@map("expense_categories")
+}
+
+/// M5：应收账款（客户欠款）。金额只能通过「收款核销」变动，核销同时写财务流水。
+model Receivable {
+  id             String    @id @default(uuid()) @db.Uuid
+  receivableNo   String    @unique @map("receivable_no")
+  storeId        String    @map("store_id") @db.Uuid
+  customerId     String?   @map("customer_id") @db.Uuid
+  partyName      String    @map("party_name")
+  partyPhone     String?   @map("party_phone")
+  sourceType     String    @default("MANUAL") @map("source_type") /// SALES_ORDER | MANUAL | OTHER
+  sourceId       String?   @map("source_id")
+  sourceNo       String?   @map("source_no")
+  amount         Decimal   @db.Decimal(18, 2)
+  receivedAmount Decimal   @default(0) @map("received_amount") @db.Decimal(18, 2)
+  status         String    @default("OPEN") /// OPEN 未收 | PARTIAL 部分收 | SETTLED 已结清 | CANCELLED 已取消
+  dueDate        DateTime? @map("due_date") @db.Date
+  notes          String?
+  createdBy      String?   @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  store        Store                @relation(fields: [storeId], references: [id])
+  customer     Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  transactions FinanceTransaction[]
+
+  @@index([storeId, status])
+  @@index([customerId])
+  @@index([dueDate])
+  @@map("receivables")
+}
+
+/// M5：应付账款（欠供应商/其他方）。金额只能通过「付款核销」变动。
+model Payable {
+  id         String    @id @default(uuid()) @db.Uuid
+  payableNo  String    @unique @map("payable_no")
+  storeId    String    @map("store_id") @db.Uuid
+  supplierId String?   @map("supplier_id") @db.Uuid
+  partyName  String    @map("party_name")
+  partyPhone String?   @map("party_phone")
+  sourceType String    @default("MANUAL") @map("source_type") /// PURCHASE_ORDER | MANUAL | OTHER
+  sourceId   String?   @map("source_id")
+  sourceNo   String?   @map("source_no")
+  amount     Decimal   @db.Decimal(18, 2)
+  paidAmount Decimal   @default(0) @map("paid_amount") @db.Decimal(18, 2)
+  status     String    @default("OPEN") /// OPEN 未付 | PARTIAL 部分付 | SETTLED 已结清 | CANCELLED 已取消
+  dueDate    DateTime? @map("due_date") @db.Date
+  notes      String?
+  createdBy  String?   @map("created_by")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  store        Store                @relation(fields: [storeId], references: [id])
+  supplier     Supplier?            @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  transactions FinanceTransaction[]
+
+  @@index([storeId, status])
+  @@index([supplierId])
+  @@index([dueDate])
+  @@map("payables")
+}
+
+/// M5：收银对账单。记录系统余额快照与实盘金额，差异可生成调整流水。
+model CashReconciliation {
+  id            String   @id @default(uuid()) @db.Uuid
+  reconcileNo   String   @unique @map("reconcile_no")
+  storeId       String   @map("store_id") @db.Uuid
+  accountId     String   @map("account_id") @db.Uuid
+  reconcileDate DateTime @map("reconcile_date") @db.Date
+  systemBalance Decimal  @map("system_balance") @db.Decimal(18, 2) /// 对账时系统余额快照
+  actualBalance Decimal  @map("actual_balance") @db.Decimal(18, 2) /// 实盘/实际余额
+  diffAmount    Decimal  @map("diff_amount") @db.Decimal(18, 2) /// 差异 = 实盘 - 系统
+  adjusted      Boolean  @default(false) /// 是否已按差异生成调整流水
+  notes         String?
+  createdBy     String?  @map("created_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  store   Store          @relation(fields: [storeId], references: [id])
+  account FinanceAccount @relation(fields: [accountId], references: [id])
+
+  @@index([storeId, reconcileDate])
+  @@index([accountId, reconcileDate])
+  @@map("cash_reconciliations")
+}
+
+// ==================== M7：工作日志 / 问题 / 知识库 ====================
+
+/// M7：日常工作日志。每人每天一份（authorId + logDate 唯一），支持草稿与提交。
+model WorkLog {
+  id             String    @id @default(uuid()) @db.Uuid
+  storeId        String    @map("store_id") @db.Uuid
+  authorId       String    @map("author_id") @db.Uuid
+  authorName     String    @map("author_name") /// 冗余，防账号停用后丢失
+  logDate        DateTime  @map("log_date") @db.Date
+  content        String? /// 今日工作内容
+  salesSummary   String?   @map("sales_summary") /// 今日销售情况
+  recycleSummary String?   @map("recycle_summary") /// 今日回收情况
+  repairSummary  String?   @map("repair_summary") /// 今日维修情况
+  doneItems      String?   @map("done_items") /// 今日完成事项
+  issues         String? /// 今日遇到的问题
+  causes         String? /// 问题产生原因
+  solutions      String? /// 解决方案
+  pendingItems   String?   @map("pending_items") /// 未完成事项
+  tomorrowPlan   String?   @map("tomorrow_plan") /// 明日工作计划
+  needBossHelp   String?   @map("need_boss_help") /// 需要老板协助的事项
+  status         String    @default("DRAFT") /// DRAFT | SUBMITTED
+  submittedAt    DateTime? @map("submitted_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  store    Store            @relation(fields: [storeId], references: [id])
+  author   User             @relation("WorkLogAuthor", fields: [authorId], references: [id])
+  comments WorkLogComment[]
+
+  @@unique([authorId, logDate])
+  @@index([storeId, logDate])
+  @@index([status])
+  @@map("work_logs")
+}
+
+/// M7：日志评论（店长/老板点评）。
+model WorkLogComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  logId     String   @map("log_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  username  String
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  log  WorkLog @relation(fields: [logId], references: [id], onDelete: Cascade)
+  user User    @relation(fields: [userId], references: [id])
+
+  @@index([logId, createdAt])
+  @@map("work_log_comments")
+}
+
+/// M7：问题单。状态流转：SUBMITTED → ANALYZING → ASSIGNED → PROCESSING → REVIEWING → ARCHIVED。
+model ProblemReport {
+  id                String    @id @default(uuid()) @db.Uuid
+  problemNo         String    @unique @map("problem_no")
+  storeId           String    @map("store_id") @db.Uuid
+  reporterId        String    @map("reporter_id") @db.Uuid
+  reporterName      String    @map("reporter_name")
+  category          String /// 分类：SALES 销售 | INVENTORY 库存 | FINANCE 财务 | SYSTEM 系统 | SERVICE 服务 | OTHER 其他
+  priority          String    @default("MEDIUM") /// LOW | MEDIUM | HIGH | URGENT
+  title             String
+  description       String
+  status            String    @default("SUBMITTED") /// SUBMITTED | ANALYZING | ASSIGNED | PROCESSING | REVIEWING | ARCHIVED | CANCELLED
+  assigneeId        String?   @map("assignee_id") @db.Uuid
+  assigneeName      String?   @map("assignee_name")
+  dueDate           DateTime? @map("due_date") @db.Date
+  rootCause         String?   @map("root_cause") /// 原因分析
+  solution          String? /// 处理方案
+  executionFeedback String?   @map("execution_feedback") /// 执行反馈
+  reviewedBy        String?   @map("reviewed_by") @db.Uuid
+  reviewedByName    String?   @map("reviewed_by_name")
+  reviewedAt        DateTime? @map("reviewed_at")
+  reviewComment     String?   @map("review_comment")
+  closedAt          DateTime? @map("closed_at") /// 归档时间
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  store       Store               @relation(fields: [storeId], references: [id])
+  reporter    User                @relation("ProblemReporter", fields: [reporterId], references: [id])
+  assignee    User?               @relation("ProblemAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  comments    ProblemComment[]
+  assignments ProblemAssignment[]
+  articles    KnowledgeArticle[]
+
+  @@index([storeId, status])
+  @@index([assigneeId, status])
+  @@index([dueDate])
+  @@index([createdAt])
+  @@map("problem_reports")
+}
+
+/// M7：问题处理记录（评论/流转备注）。
+model ProblemComment {
+  id        String   @id @default(uuid()) @db.Uuid
+  problemId String   @map("problem_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  username  String
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  problem ProblemReport @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  user    User          @relation(fields: [userId], references: [id])
+
+  @@index([problemId, createdAt])
+  @@map("problem_comments")
+}
+
+/// M7：问题指派记录（可多次改派，保留历史）。
+model ProblemAssignment {
+  id             String    @id @default(uuid()) @db.Uuid
+  problemId      String    @map("problem_id") @db.Uuid
+  assigneeId     String    @map("assignee_id") @db.Uuid
+  assigneeName   String    @map("assignee_name")
+  assignedById   String    @map("assigned_by_id") @db.Uuid
+  assignedByName String    @map("assigned_by_name")
+  deadline       DateTime? @db.Date
+  note           String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  problem    ProblemReport @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  assignee   User          @relation("AssignmentTo", fields: [assigneeId], references: [id])
+  assignedBy User          @relation("AssignmentBy", fields: [assignedById], references: [id])
+
+  @@index([problemId, createdAt])
+  @@map("problem_assignments")
+}
+
+/// M7：企业知识库文章。storeId 为空表示全公司共享；仅 PUBLISHED 对全员可见。
+model KnowledgeArticle {
+  id              String    @id @default(uuid()) @db.Uuid
+  storeId         String?   @map("store_id") @db.Uuid /// 空 = 全公司共享
+  sourceProblemId String?   @map("source_problem_id") @db.Uuid
+  category        String
+  title           String
+  keywords        String? /// 逗号分隔关键词
+  content         String
+  status          String    @default("DRAFT") /// DRAFT | PENDING_REVIEW | PUBLISHED | ARCHIVED
+  authorId        String    @map("author_id") @db.Uuid
+  authorName      String    @map("author_name")
+  reviewedBy      String?   @map("reviewed_by") @db.Uuid
+  reviewedByName  String?   @map("reviewed_by_name")
+  reviewedAt      DateTime? @map("reviewed_at")
+  reviewComment   String?   @map("review_comment")
+  viewCount       Int       @default(0) @map("view_count")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  store         Store?         @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  sourceProblem ProblemReport? @relation(fields: [sourceProblemId], references: [id], onDelete: SetNull)
+  author        User           @relation("ArticleAuthor", fields: [authorId], references: [id])
+  reviewer      User?          @relation("ArticleReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([status, category])
+  @@index([storeId])
+  @@index([sourceProblemId])
+  @@map("knowledge_articles")
+}
+
+/// M7：附件登记（本地磁盘存储）。ownerType + ownerId 多态关联。
+model Attachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  ownerType      String   @map("owner_type") /// WORK_LOG | PROBLEM | KNOWLEDGE
+  ownerId        String   @map("owner_id") @db.Uuid
+  fileName       String   @map("file_name") /// 原始文件名
+  storedPath     String   @map("stored_path") /// 相对存储根目录的路径
+  mimeType       String   @map("mime_type")
+  sizeBytes      Int      @map("size_bytes")
+  sha256         String
+  uploadedById   String   @map("uploaded_by_id") @db.Uuid
+  uploadedByName String   @map("uploaded_by_name")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  uploadedBy User @relation(fields: [uploadedById], references: [id])
+
+  @@index([ownerType, ownerId])
+  @@index([sha256])
+  @@map("attachments")
+}
+
+// ==================== M8：运营商业务 ====================
+
+/// M8：运营商字典（移动 / 联通 / 电信 / 广电），系统级，两店共用。
+model Carrier {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique /// CMCC | CUCC | CTCC | CBN
+  name      String
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  plans      CarrierPlan[]
+  businesses CarrierBusiness[]
+  rebates    CarrierRebate[]
+
+  @@index([isActive, sortOrder])
+  @@map("carriers")
+}
+
+/// M8：套餐字典。登记业务时可选，填好后自动带出月费与合约期。
+model CarrierPlan {
+  id             String   @id @default(uuid()) @db.Uuid
+  carrierId      String   @map("carrier_id") @db.Uuid
+  type           String /// SIM_CARD | CONTRACT_PHONE | BROADBAND
+  name           String
+  monthlyFee     Decimal  @default(0) @map("monthly_fee") @db.Decimal(18, 2)
+  contractMonths Int?     @map("contract_months")
+  isActive       Boolean  @default(true) @map("is_active")
+  notes          String?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  carrier    Carrier           @relation(fields: [carrierId], references: [id], onDelete: Cascade)
+  businesses CarrierBusiness[]
+
+  @@index([carrierId, type, isActive])
+  @@map("carrier_plans")
+}
+
+/// M8：运营商业务单。号卡、合约机、宽带、话费充值统一落这张表，
+/// 按 type 解释字段；收款、提成、返利台账在同一个事务内生成。
+model CarrierBusiness {
+  id              String    @id @default(uuid()) @db.Uuid
+  bizNo           String    @unique @map("biz_no")
+  storeId         String    @map("store_id") @db.Uuid
+  carrierId       String    @map("carrier_id") @db.Uuid
+  type            String /// SIM_CARD 号卡 | CONTRACT_PHONE 合约机 | BROADBAND 宽带 | TOPUP 话费充值
+  status          String    @default("COMPLETED") /// PENDING 待办理 | COMPLETED 已完成 | CANCELLED 已取消
+  bizDate         DateTime  @map("biz_date") @db.Date
+  customerId      String?   @map("customer_id") @db.Uuid
+  customerName    String?   @map("customer_name")
+  customerPhone   String?   @map("customer_phone")
+  employeeId      String?   @map("employee_id") @db.Uuid /// 办理员工，提成归属
+  phoneNumber     String?   @map("phone_number") /// 手机号 / 宽带账号
+  planId          String?   @map("plan_id") @db.Uuid
+  planName        String?   @map("plan_name")
+  monthlyFee      Decimal   @default(0) @map("monthly_fee") @db.Decimal(18, 2)
+  contractMonths  Int?      @map("contract_months")
+  contractEndDate DateTime? @map("contract_end_date") @db.Date
+  amount          Decimal   @default(0) @db.Decimal(18, 2) /// 客户实付（充值额 / 办理费 / 合约差价）
+  costAmount      Decimal   @default(0) @map("cost_amount") @db.Decimal(18, 2) /// 门店成本（代充成本、装机成本等）
+  grossProfit     Decimal   @default(0) @map("gross_profit") @db.Decimal(18, 2) /// = amount - costAmount
+  payMethod       String?   @map("pay_method") /// CASH | WECHAT | ALIPAY | BANK_CARD | OTHER
+  accountId       String?   @map("account_id") @db.Uuid /// 收款入账账户
+  salesOrderId    String?   @map("sales_order_id") @db.Uuid /// 合约机关联的销售单
+  serialNumberId  String?   @map("serial_number_id") @db.Uuid /// 合约机关联的设备
+  notes           String?
+  createdBy       String?   @map("created_by")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  store        Store                @relation(fields: [storeId], references: [id])
+  carrier      Carrier              @relation(fields: [carrierId], references: [id])
+  customer     Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  employee     Employee?            @relation(fields: [employeeId], references: [id], onDelete: SetNull)
+  plan         CarrierPlan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
+  account      FinanceAccount?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  salesOrder   SalesOrder?          @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+  serialNumber ProductSerialNumber? @relation(fields: [serialNumberId], references: [id], onDelete: SetNull)
+  rebate       CarrierRebate?
+  commissions  CommissionRecord[]
+
+  @@index([storeId, bizDate])
+  @@index([storeId, type, status])
+  @@index([phoneNumber])
+  @@index([employeeId])
+  @@index([salesOrderId])
+  @@map("carrier_businesses")
+}
+
+/// M8：运营商返利台账。一笔业务一条，金额只能通过「到账核销」变动，
+/// 核销同时写财务流水（与应收/应付同一套做法）。
+model CarrierRebate {
+  id             String    @id @default(uuid()) @db.Uuid
+  businessId     String    @unique @map("business_id") @db.Uuid
+  storeId        String    @map("store_id") @db.Uuid
+  carrierId      String    @map("carrier_id") @db.Uuid
+  expectedAmount Decimal   @map("expected_amount") @db.Decimal(18, 2)
+  expectedDate   DateTime? @map("expected_date") @db.Date
+  receivedAmount Decimal   @default(0) @map("received_amount") @db.Decimal(18, 2)
+  receivedDate   DateTime? @map("received_date") @db.Date
+  status         String    @default("PENDING") /// PENDING 待收 | PARTIAL 部分收 | RECEIVED 已收 | CANCELLED 已取消
+  notes          String?
+  createdBy      String?   @map("created_by")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  business     CarrierBusiness      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  store        Store                @relation(fields: [storeId], references: [id])
+  carrier      Carrier              @relation(fields: [carrierId], references: [id])
+  transactions FinanceTransaction[]
+
+  @@index([storeId, status])
+  @@index([carrierId])
+  @@index([expectedDate])
+  @@map("carrier_rebates")
+}
+
+// ==================== M9：手机维修业务 ====================
+
+/// M9：维修工单。四段式流转：RECEIVED 已接单 → IN_REPAIR 维修中 → COMPLETED 已完工 → DELIVERED 已取机。
+/// 配件在「完工」时出库（REPAIR_OUT），收款与提成在「取机」时落账，全部同事务。
+/// 取消（CANCELLED）时若配件已出库则原路退回库存（REPAIR_RETURN）。
+model RepairOrder {
+  id            String    @id @default(uuid()) @db.Uuid
+  orderNo       String    @unique @map("order_no")
+  storeId       String    @map("store_id") @db.Uuid
+  status        String    @default("RECEIVED") /// RECEIVED 已接单 | IN_REPAIR 维修中 | COMPLETED 已完工 | DELIVERED 已取机 | CANCELLED 已取消
+  receivedDate  DateTime  @map("received_date") @db.Date /// 接单日期
+  completedAt   DateTime? @map("completed_at") /// 完工时间
+  deliveredAt   DateTime? @map("delivered_at") /// 取机时间
+  cancelledAt   DateTime? @map("cancelled_at")
+  customerId    String?   @map("customer_id") @db.Uuid
+  customerName  String?   @map("customer_name")
+  customerPhone String?   @map("customer_phone")
+  /// 送修设备信息（客户自有机器，不进门店库存）
+  deviceBrand   String?   @map("device_brand")
+  deviceModel   String?   @map("device_model")
+  deviceImei    String?   @map("device_imei")
+  deviceColor   String?   @map("device_color")
+  /// 故障与处理
+  faultDesc     String    @map("fault_desc") /// 客户描述的故障
+  diagnosis     String? /// 师傅检测结论
+  repairResult  String?   @map("repair_result") /// 维修结果说明
+  /// 金额：报价 = 手工费 + 配件费；实收可因议价低于报价
+  laborAmount   Decimal   @default(0) @map("labor_amount") @db.Decimal(18, 2) /// 手工费（报价）
+  partsAmount   Decimal   @default(0) @map("parts_amount") @db.Decimal(18, 2) /// 配件费（报价）
+  quotedAmount  Decimal   @default(0) @map("quoted_amount") @db.Decimal(18, 2) /// 报价合计 = labor + parts
+  paidAmount    Decimal   @default(0) @map("paid_amount") @db.Decimal(18, 2) /// 客户实收
+  partsCost     Decimal   @default(0) @map("parts_cost") @db.Decimal(18, 2) /// 配件出库成本
+  grossProfit   Decimal   @default(0) @map("gross_profit") @db.Decimal(18, 2) /// 毛利 = 实收 - 配件成本
+  payMethod     String?   @map("pay_method") /// CASH | WECHAT | ALIPAY | BANK_CARD | OTHER
+  accountId     String?   @map("account_id") @db.Uuid /// 收款入账账户
+  technicianId  String?   @map("technician_id") @db.Uuid /// 维修师傅，提成归属
+  warrantyDays  Int       @default(0) @map("warranty_days") /// 保修天数
+  warrantyUntil DateTime? @map("warranty_until") @db.Date
+  notes         String?
+  createdBy     String?   @map("created_by")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  store       Store              @relation(fields: [storeId], references: [id])
+  customer    Customer?          @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  technician  Employee?          @relation(fields: [technicianId], references: [id], onDelete: SetNull)
+  account     FinanceAccount?    @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  parts       RepairPart[]
+  commissions CommissionRecord[]
+
+  @@index([storeId, receivedDate])
+  @@index([storeId, status])
+  @@index([customerPhone])
+  @@index([technicianId])
+  @@index([deviceImei])
+  @@map("repair_orders")
+}
+
+/// M9：维修用料。记录用了哪个配件、多少件、出库成本与对客报价。
+/// partsIssued 标记是否已出库，取消时据此判断要不要退回库存。
+model RepairPart {
+  id            String   @id @default(uuid()) @db.Uuid
+  repairOrderId String   @map("repair_order_id") @db.Uuid
+  productId     String   @map("product_id") @db.Uuid
+  productName   String   @map("product_name") /// 冗余，防商品改名后历史单据失真
+  quantity      Int
+  unitPrice     Decimal  @map("unit_price") @db.Decimal(18, 2) /// 对客报价单价
+  unitCost      Decimal  @map("unit_cost") @db.Decimal(18, 4) /// 出库时单位成本
+  amount        Decimal  @map("amount") @db.Decimal(18, 2) /// 行报价合计
+  costAmount    Decimal  @map("cost_amount") @db.Decimal(18, 2) /// 行成本合计
+  partsIssued   Boolean  @default(false) @map("parts_issued") /// 是否已从库存出库
+  notes         String?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  repairOrder RepairOrder @relation(fields: [repairOrderId], references: [id], onDelete: Cascade)
+  product     Product     @relation(fields: [productId], references: [id])
+
+  @@index([repairOrderId])
+  @@index([productId])
+  @@map("repair_parts")
+}

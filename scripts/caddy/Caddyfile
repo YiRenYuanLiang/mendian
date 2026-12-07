@@ -1,0 +1,52 @@
+﻿# 元良科技门店系统 — Caddy 反向代理（内网 HTTPS）
+#
+# 作用：把 https://192.168.1.14 转发到本机 Next.js 服务（127.0.0.1:3000），
+#       让局域网设备处于「安全上下文」，从而可以使用摄像头扫码。
+#
+# 证书：Caddy 自建内部 CA（tls internal），不联网、不需要公网域名。
+#       客户端必须信任 Caddy 根证书（C:\caddy\root.crt），否则浏览器会弹安全警告。
+#
+# 部署：scripts/caddy/install-caddy.ps1（管理员 PowerShell）
+# 改配置后重载：caddy reload --config C:\caddy\Caddyfile
+
+{
+	# 证书与 CA 固定存放在 C:/caddy/data。
+	# 不固定的话，服务账户（LocalSystem）与管理员账户会各生成一套 CA，
+	# 导致「caddy trust」信任的根证书和实际签发的不是同一张。
+	storage file_system {
+		root C:/caddy/data
+	}
+
+	# 管理接口只监听本机（caddy trust / caddy reload 走这里）
+	admin localhost:2019
+}
+
+# 站点地址 = 门店主机的局域网 IP。
+# 路由器若给主机分配了别的固定 IP，请改这一行后重新安装或 reload。
+https://192.168.1.14 {
+	# 内部 CA 签发，不走公网 ACME
+	tls internal
+
+	# 只放行本机与内网网段，其他来源直接拒绝。
+	# 443 端口对整个局域网暴露，加一道来源限制避免被误连。
+	@notlan not remote_ip 127.0.0.0/8 ::1 192.168.0.0/16 172.16.0.0/12 10.0.0.0/8
+	respond @notlan 403
+
+	# 文本类响应压缩；图片、字体等已压缩的资源 Caddy 会自动跳过
+	encode zstd gzip
+
+	reverse_proxy 127.0.0.1:3000 {
+		# Next.js 需要正确的 Host 与协议头，才能生成正确的跳转地址与 Cookie
+		header_up Host {host}
+		header_up X-Real-IP {remote_host}
+		header_up X-Forwarded-Proto {scheme}
+	}
+
+	log {
+		output file C:/caddy/logs/access.log {
+			roll_size 10mb
+			roll_keep 5
+		}
+		format json
+	}
+}

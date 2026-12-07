@@ -1,0 +1,59 @@
+{
+  "name": "yuanliang-desktop",
+  "version": "1.4.2",
+  "description": "元良科技门店经营管理系统桌面版（本机一体机）",
+  "main": "main.js",
+  "author": "元良科技",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "dist": "electron-builder --win --x64"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.yuanliang.store.desktop",
+    "productName": "YuanliangStore",
+    "directories": {
+      "output": "../dist-installer"
+    },
+    "files": [
+      "main.js",
+      "icon.ico"
+    ],
+    "extraResources": [
+      {
+        "from": "resources/server",
+        "to": "server"
+      },
+      {
+        "from": "resources/pg-bin",
+        "to": "pg-bin"
+      },
+      {
+        "from": "resources/pgdata-template",
+        "to": "pgdata-template"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "icon.ico",
+      "artifactName": "元良门店-桌面版-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "元良门店",
+      "deleteAppDataOnUninstall": false
+    }
+  }
+}

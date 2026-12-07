@@ -1,0 +1,83 @@
+#!/bin/sh
+#
+# 元良门店系统 — 提交后自动推送
+#
+# 主人约定：改完就提交并推送，不手动推。这里在提交成功后自动把当前分支推到远端。
+#
+# 安全约束：
+#   - 只推当前分支，从不 force
+#   - 没有远端 / 处于游离 HEAD / 正在 rebase、merge、cherry-pick 时不推
+#   - 推送失败不撤销已完成的提交，只提示手动补推
+#
+# 跳过办法：git commit --no-verify
+
+# 游离 HEAD（没有当前分支）时不推
+branch=$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+if [ -z "$branch" ]; then
+  echo "⚠ 当前是游离 HEAD，跳过自动推送" >&2
+  exit 0
+fi
+
+# 没有远端时不推
+if ! git remote get-url origin >/dev/null 2>&1; then
+  echo "⚠ 没有配置远端 origin，跳过自动推送（提交已保留在本地）" >&2
+  exit 0
+fi
+
+# 正在合并 / 变基 / 挑选提交时，中间提交不该被推出去
+git_dir=$(git rev-parse --git-dir 2>/dev/null || echo .git)
+if [ -e "$git_dir/MERGE_HEAD" ] || [ -e "$git_dir/CHERRY_PICK_HEAD" ] || \
+   [ -e "$git_dir/rebase-merge" ] || [ -e "$git_dir/rebase-apply" ]; then
+  echo "⚠ 正在 merge / rebase / cherry-pick，跳过自动推送" >&2
+  exit 0
+fi
+
+# 有上游就按上游推，没有就推到同名远端分支（不设置上游，避免擅自改配置）
+pushed=0
+if git rev-parse --abbrev-ref --symbolic-full-name '@{u}' >/dev/null 2>&1; then
+  echo "▸ 自动推送到上游 $(git rev-parse --abbrev-ref --symbolic-full-name '@{u}') ..."
+  if git push; then
+    echo "✓ 已推送"
+    pushed=1
+  else
+    echo "" >&2
+    echo "✗ 自动推送失败（本地提交已保留）" >&2
+    echo "  请手动检查后补推：git push" >&2
+  fi
+else
+  echo "▸ 当前分支没有上游，推送到 origin/$branch ..."
+  if git push origin "$branch"; then
+    echo "✓ 已推送"
+    pushed=1
+  else
+    echo "" >&2
+    echo "✗ 自动推送失败（本地提交已保留）" >&2
+    echo "  请手动检查后补推：git push origin $branch" >&2
+  fi
+fi
+
+# ---------- 推送成功后请求自动上线 ----------
+# 只写请求文件，真正的构建与上线由 SYSTEM 计划任务执行：
+# git 钩子以普通用户身份运行，没有权限停启 Windows 服务。
+# 只在 master 上请求上线，避免在功能分支上误发生产。
+if [ "$pushed" = "1" ] && [ "$branch" = "master" ]; then
+  sha=$(git rev-parse HEAD)
+  # 本次提交是否动过安卓壳源码；动了才需要重新打包 APK
+  if git diff-tree --no-commit-id --name-only -r "$sha" | grep -q '^android-client/'; then
+    android_changed=true
+  else
+    android_changed=false
+  fi
+
+  repo_root=$(git rev-parse --show-toplevel)
+  printf '{"sha":"%s","androidChanged":%s,"requestedAt":"%s"}\n' \
+    "$sha" "$android_changed" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$repo_root/.deploy-request"
+
+  echo "▸ 已请求自动上线（$sha）"
+  if [ "$android_changed" = "true" ]; then
+    echo "  本次改了安卓源码，APK 也会重新打包"
+  fi
+fi
+
+# 推送失败也不让提交失败
+exit 0

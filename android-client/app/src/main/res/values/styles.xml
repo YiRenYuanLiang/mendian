@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">#2563EB</item>
+        <item name="colorPrimaryDark">#1D4ED8</item>
+        <item name="colorAccent">#2563EB</item>
+        <!-- 状态栏与网页页头同为白底，图标用深色（windowLightStatusBar=true）。
+             注意：targetSdk 35（Android 15）起系统强制 edge-to-edge，statusBarColor 会被忽略，
+             真正让出状态栏高度靠 MainActivity 里的 WindowInsets 处理。 -->
+        <item name="android:statusBarColor">#FFFFFF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

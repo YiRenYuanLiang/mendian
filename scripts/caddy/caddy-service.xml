@@ -1,0 +1,23 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  WinSW 服务配置：把 Caddy 注册为开机自启的 Windows 服务。
+  语法与 scripts/service/YuanliangApp.xml 保持一致（WinSW 1.17）。
+
+  安装（管理员）：
+    C:\caddy\caddy-service.exe install
+    C:\caddy\caddy-service.exe start
+-->
+<service>
+  <id>YuanliangCaddy</id>
+  <name>元良科技门店系统 HTTPS 代理</name>
+  <description>Caddy 反向代理：https://192.168.1.14 → http://127.0.0.1:3000（内网自签证书）</description>
+  <executable>C:\caddy\caddy.exe</executable>
+  <arguments>run --config C:\caddy\Caddyfile</arguments>
+  <workingdirectory>C:\caddy</workingdirectory>
+  <startmode>Automatic</startmode>
+  <logmode>rotate</logmode>
+  <onfailure action="restart" delay="10 sec" />
+  <onfailure action="restart" delay="20 sec" />
+  <onfailure action="none" />
+  <resetfailure>1 day</resetfailure>
+</service>

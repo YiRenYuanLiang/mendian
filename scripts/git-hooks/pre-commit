@@ -1,0 +1,54 @@
+#!/bin/sh
+#
+# 元良门店系统 — 提交前检查
+#
+# 1. 拦截 tsconfig.json 的「构建副作用」改动（next build 会自动改写它）
+# 2. 跑类型检查与 lint，不通过则拒绝提交
+#
+# 跳过办法（仅在明确需要时使用）：git commit --no-verify
+
+set -e
+
+# ---------- 1. 拦截 tsconfig.json 的构建副作用 ----------
+# next build 会把 tsconfig.json 的数组展开成多行，并往 include 里加
+# .next-prod/types 路径。这类改动不是人工编辑，提交上去只会制造无意义冲突。
+# 只在暂存内容里出现 .next-prod/types 时才拦截，人工改其他字段不受影响。
+staged_tsconfig=$(git diff --cached --name-only -- tsconfig.json || true)
+if [ -n "$staged_tsconfig" ]; then
+  if git diff --cached -- tsconfig.json | grep -q '\.next-prod/types'; then
+    echo "" >&2
+    echo "✗ 已拦截：tsconfig.json 的改动是 next build 的构建副作用" >&2
+    echo "  （include 里多了 .next-prod/types 路径，数组也被展开成多行）" >&2
+    echo "" >&2
+    echo "  这类改动不是人工编辑，提交只会制造无意义冲突。" >&2
+    echo "  取消暂存即可继续提交：" >&2
+    echo "      git restore --staged tsconfig.json" >&2
+    echo "" >&2
+    echo "  如果你确实要提交人工修改的 tsconfig.json，请单独提交并加 --no-verify。" >&2
+    echo "" >&2
+    exit 1
+  fi
+fi
+
+# ---------- 2. 类型检查 + lint ----------
+# 找不到 npm 时不拦提交，只提示。钩子不应该因为环境问题把正常提交卡死。
+if ! command -v npm >/dev/null 2>&1; then
+  echo "⚠ 找不到 npm，已跳过提交前检查（类型检查 / lint）" >&2
+  exit 0
+fi
+
+echo "▸ 类型检查 (npm run typecheck) ..."
+if ! npm run typecheck; then
+  echo "" >&2
+  echo "✗ 类型检查未通过，提交已取消" >&2
+  exit 1
+fi
+
+echo "▸ 代码规范 (npm run lint) ..."
+if ! npm run lint; then
+  echo "" >&2
+  echo "✗ lint 未通过，提交已取消" >&2
+  exit 1
+fi
+
+echo "✓ 提交前检查通过"

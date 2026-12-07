@@ -1,0 +1,41 @@
+version: '1.0'
+name: verify
+displayName: 提交校验
+
+# 推送到 master 时自动触发；也可在 Gitee Go 控制台手动执行
+triggers:
+  trigger: auto
+  push:
+    branches:
+      prefix:
+        - master
+
+stages:
+  - name: verify
+    displayName: 类型检查 + 代码检查 + 生产构建
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: build@nodejs
+        name: verify
+        displayName: 校验
+        # Next.js 16 需要 Node 20+；若平台未提供 22.x，可在控制台下拉里选可用的最高版本
+        nodeVersion: 22.23.4
+        commands:
+          - npm config set registry https://registry.npmmirror.com
+          - npm ci
+          - npx prisma generate
+          # 构建不依赖数据库：涉及数据库的路由都是动态渲染，不会在构建期连接
+          - npm run verify
+        caches:
+          - ~/.npm
+        notify: []
+        strategy:
+          retry: '0'
+
+# 说明：
+# 1. 本流水线只做静态校验与构建，不连接数据库、不部署。
+# 2. 仓库暂无自动化测试，后续补测试后在 commands 里加 `npm test`。
+# 3. 部署仍在门店主机上人工执行（备份 → 迁移 → 构建 → 重启服务），
+#    流程见 README「生产部署」与 docs/03-启动与运维手册.md。

@@ -1,0 +1,611 @@
+@import "tailwindcss";
+
+/*
+ * 柔和蓝白主题令牌（参照设计稿：浅蓝渐变底 + 白色大圆角面板 + 糖果色点缀）
+ *
+ * 取色思路：
+ * - 页面底用极浅的蓝白渐变，面板一律纯白，靠「大圆角 + 柔和投影」分层，不靠边框；
+ * - primary 用明亮的天蓝，高亮卡片直接铺实心蓝；
+ * - 语义色保留原有含义（盈利红 / 亏损绿 / 警示橙），只把饱和度调柔和；
+ * - 糖果色（candy-*）只做图标底色与图表配色，不承担金额涨跌语义。
+ *
+ * 变量名保持与既有页面一致，46 个页面无需逐个改。
+ */
+:root {
+  /* 页面底：浅蓝。渐变在 body 上叠加 */
+  --background: #eef5ff;
+  --foreground: #1f2b45;
+
+  --card: #ffffff;
+  --card-foreground: #1f2b45;
+
+  /* 明亮天蓝 */
+  --primary: #3b9eff;
+  --primary-foreground: #ffffff;
+
+  /* 次级填充：浅蓝底（原先是 iOS 灰），与白色面板拉开层次 */
+  --secondary: #eaf3ff;
+  --secondary-foreground: #1f2b45;
+
+  --muted: #f1f6ff;
+  --muted-foreground: #8a94a8;
+
+  /* 描边极淡：这套风格靠圆角和投影分层，边框只在需要分隔时出现 */
+  --border: #e3edf9;
+  --input: #dbe7f7;
+  --ring: #3b9eff;
+
+  /* 大圆角：面板 1.5rem，控件按需用 full 胶囊 */
+  --radius: 1.25rem;
+
+  /* 语义色：文字色与浅底成对使用，保证对比度 */
+  --success: #0f9d68;
+  --success-soft: #e1f8ef;
+  --warning: #b8660a;
+  --warning-soft: #fff2de;
+  --danger: #e5484d;
+  --danger-soft: #ffe9ea;
+  --info: #1b7fe0;
+  --info-soft: #e6f2ff;
+  /* 兼容既有页面里的 destructive 写法 */
+  --destructive: #e5484d;
+  --destructive-foreground: #ffffff;
+
+  /* 糖果色：图标底色、图表系列。成对提供实色与浅底 */
+  --candy-blue: #3b9eff;
+  --candy-blue-soft: #e6f2ff;
+  --candy-pink: #ff7eb6;
+  --candy-pink-soft: #ffe9f2;
+  --candy-cyan: #2fbdd6;
+  --candy-cyan-soft: #e0f7fb;
+  --candy-indigo: #6b7cff;
+  --candy-indigo-soft: #ecefff;
+  --candy-mint: #2fc99a;
+  --candy-mint-soft: #e1f8f0;
+  --candy-amber: #ffab2e;
+  --candy-amber-soft: #fff3de;
+
+  /* 毛玻璃材质：半透明白 + 背景模糊 */
+  --material: rgba(255, 255, 255, 0.82);
+  --material-thick: rgba(255, 255, 255, 0.92);
+  --material-border: rgba(31, 43, 69, 0.08);
+
+  /* 投影带一点蓝，比纯黑投影更贴合浅蓝底 */
+  --shadow-card: 0 1px 2px rgba(31, 43, 69, 0.04), 0 10px 28px rgba(59, 158, 255, 0.09);
+  --shadow-pop: 0 18px 48px rgba(31, 43, 69, 0.16);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-candy-blue: var(--candy-blue);
+  --color-candy-blue-soft: var(--candy-blue-soft);
+  --color-candy-pink: var(--candy-pink);
+  --color-candy-pink-soft: var(--candy-pink-soft);
+  --color-candy-cyan: var(--candy-cyan);
+  --color-candy-cyan-soft: var(--candy-cyan-soft);
+  --color-candy-indigo: var(--candy-indigo);
+  --color-candy-indigo-soft: var(--candy-indigo-soft);
+  --color-candy-mint: var(--candy-mint);
+  --color-candy-mint-soft: var(--candy-mint-soft);
+  --color-candy-amber: var(--candy-amber);
+  --color-candy-amber-soft: var(--candy-amber-soft);
+  --radius-lg: var(--radius);
+}
+
+* {
+  border-color: var(--border);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  /*
+   * 浅蓝渐变底：左上与右上各一团柔和蓝光，中间留白。
+   * 固定在视口上（background-attachment: fixed），长页面滚动时渐变不跟着走，
+   * 否则滚到下半页会变成一片纯色、层次消失。
+   */
+  background:
+    radial-gradient(900px 520px at 0% 0%, #d9ebff 0%, transparent 60%),
+    radial-gradient(820px 480px at 100% 0%, #e4e9ff 0%, transparent 58%),
+    var(--background);
+  background-attachment: fixed;
+  color: var(--foreground);
+  /*
+   * SF 字体栈：iOS / macOS 上直接命中系统字体，
+   * Windows 上回落到苹方（若装有）或微软雅黑。
+   */
+  font-family:
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'SF Pro Display', 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  /* 触屏点击不出现蓝色高亮块 */
+  -webkit-tap-highlight-color: transparent;
+  /* iOS 字体渲染更紧凑 */
+  letter-spacing: -0.01em;
+}
+
+/*
+ * 图标块：设计稿里所有图标都嵌在浅色圆角方块中，
+ * 而不是裸图标 —— 这是这套风格最明显的识别特征。
+ * 颜色由调用方用 candy-* 工具类给，这里只管形状。
+ */
+.icon-tile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 0.875rem;
+}
+
+/* 胶囊搜索框：浅底、无描边、聚焦时才出蓝环 */
+.pill-search {
+  height: 2.5rem;
+  width: 100%;
+  border-radius: 9999px;
+  background: var(--muted);
+  padding-left: 2.5rem;
+  padding-right: 1rem;
+  font-size: 0.875rem;
+  color: var(--foreground);
+  outline: none;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.pill-search::placeholder {
+  color: var(--muted-foreground);
+}
+
+.pill-search:focus-visible {
+  background: #ffffff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 35%, transparent);
+}
+
+/* 高亮卡片：实心蓝渐变 + 白色文字，用于「最该先看」的那个数 */
+.hero-card {
+  background: linear-gradient(135deg, #5cb3ff 0%, #3b9eff 55%, #2b86f5 100%);
+  color: #ffffff;
+  box-shadow: 0 12px 30px rgba(59, 158, 255, 0.32);
+}
+
+/* 数字密集的表格与金额统一等宽对齐，便于比对 */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 移动端表格横向滚动时保持顺滑 */
+.overflow-x-auto {
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ===== iOS 材质与动效 ===== */
+
+/* 毛玻璃：导航栏、侧栏、底部面板顶部 */
+.ios-material {
+  background: var(--material);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+.ios-material-thick {
+  background: var(--material-thick);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+}
+
+/* iOS 卡片阴影 */
+.ios-shadow {
+  box-shadow: var(--shadow-card);
+}
+
+.ios-shadow-pop {
+  box-shadow: var(--shadow-pop);
+}
+
+/* 触感反馈：按下时轻微缩小，iOS 控件的标志性手感 */
+.ios-press {
+  transition:
+    transform 120ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 120ms ease;
+}
+
+.ios-press:active:not(:disabled) {
+  transform: scale(0.97);
+  opacity: 0.85;
+}
+
+/*
+ * 图标轨悬停展开（桌面端）。
+ *
+ * 折叠态只有图标，鼠标移上去整条轨道展开成文字列表。
+ * 展开用绝对定位浮在内容之上，不改变布局宽度 —— 侧栏变宽会挤压右侧
+ * 表格，每次悬停都触发一次重排，滚动位置和列宽会跳。
+ *
+ * 规则写成普通 CSS（不进 @layer），优先级高于工具类，
+ * 避免依赖 group-hover 变体在样式表里的先后顺序。
+ *
+ * 外观：轨道是一块浮在渐变底上的白色圆角面板（四边留缝），
+ * 选中项是白底投影药丸 + 蓝色图标块，与设计稿的侧栏一致。
+ */
+.nav-rail {
+  width: 4.5rem;
+  border-radius: 1.5rem;
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  box-shadow: var(--shadow-card);
+  transition: width 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.nav-rail:hover,
+.nav-rail:focus-within {
+  width: 15rem;
+  box-shadow: var(--shadow-pop);
+}
+
+/* 分组名：折叠时藏起来（组名靠悬停提示补足），展开后显示 */
+.nav-rail .rail-group {
+  display: none;
+}
+
+.nav-rail:hover .rail-group,
+.nav-rail:focus-within .rail-group {
+  display: block;
+}
+
+/* 折叠态：图标居中；展开态：图标靠左、右侧跟文字 */
+.nav-rail .rail-item {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.125rem;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+  border-radius: 1rem;
+}
+
+.nav-rail:hover .rail-item,
+.nav-rail:focus-within .rail-item {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.625rem;
+  padding-left: 0.5rem;
+  padding-right: 0.75rem;
+}
+
+/*
+ * 名称：折叠态只有选中项显示（图标下方居中小字），展开后全部显示（图标右侧常规字号）。
+ * 折叠态与展开态的字号必须写在同一条规则里分列，否则后写的会覆盖先写的。
+ */
+.nav-rail .rail-label {
+  display: none;
+  font-size: 10px;
+  line-height: 1.15;
+  text-align: center;
+}
+
+.nav-rail .rail-item[data-active='true'] .rail-label {
+  display: block;
+}
+
+.nav-rail:hover .rail-item .rail-label,
+.nav-rail:focus-within .rail-item .rail-label {
+  display: block;
+  text-align: left;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+/*
+ * 选中项：白底 + 投影药丸，文字与图标用蓝色。
+ * 设计稿里选中态不是「实心蓝填充」，而是「白色凸起」——
+ * 实心蓝在 45 项图标轨里太抢眼，会盖过页面主内容。
+ */
+.nav-rail .rail-item[data-active='true'] {
+  background: #ffffff;
+  color: var(--primary);
+  box-shadow: 0 1px 2px rgba(31, 43, 69, 0.06), 0 6px 16px rgba(59, 158, 255, 0.18);
+}
+
+/* 图标块：选中时浅蓝底蓝图标，未选中时透明 */
+.nav-rail .rail-icon {
+  display: inline-flex;
+  height: 2rem;
+  width: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  transition: background-color 150ms ease;
+}
+
+.nav-rail .rail-item[data-active='true'] .rail-icon {
+  background: var(--candy-blue-soft);
+}
+
+.nav-rail .rail-item:not([data-active='true']):hover .rail-icon {
+  background: var(--secondary);
+}
+
+/* 底部账号区：折叠时只留头像，展开后显示名称与角色 */
+.nav-rail .rail-account-text {
+  display: none;
+}
+
+.nav-rail .rail-account {
+  justify-content: center;
+}
+
+.nav-rail:hover .rail-account-text,
+.nav-rail:focus-within .rail-account-text {
+  display: block;
+}
+
+.nav-rail:hover .rail-account,
+.nav-rail:focus-within .rail-account {
+  justify-content: flex-start;
+  gap: 0.625rem;
+  padding-left: 0.5rem;
+  padding-right: 0.75rem;
+}
+
+/* 底部面板滑入 */
+@keyframes ios-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes ios-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ios-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ios-animate-sheet {
+  animation: ios-sheet-up 280ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.ios-animate-fade {
+  animation: ios-fade-in 200ms ease-out;
+}
+
+.ios-animate-scale {
+  animation: ios-scale-in 220ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* 尊重系统的「减弱动态效果」设置 */
+@media (prefers-reduced-motion: reduce) {
+  .ios-animate-sheet,
+  .ios-animate-fade,
+  .ios-animate-scale {
+    animation: none;
+  }
+
+  .ios-press {
+    transition: none;
+  }
+
+  .ios-press:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/*
+ * 原生下拉兜底样式：各页面写了 75 处 <select>，高度与内边距不一。
+ * 放在 base 层，只补默认值；页面上的 h-9 / px-2 等工具类优先级更高，不会被覆盖。
+ */
+@layer base {
+  select {
+    min-height: 2.5rem;
+    border: 1px solid var(--input);
+    border-radius: var(--radius);
+    background-color: #ffffff;
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  select:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * 手写控件统一外观（不改各页面代码）。
+ *
+ * 根因：30 多个页面里直接写了 `rounded-md border border-input bg-background`
+ * 这类原生下拉和提示条，绕过了 Input / Select / Alert 组件，
+ * 换设计令牌覆盖不到它们 —— 换皮后这些控件会保持方角硬边，与整体风格打架。
+ *
+ * 这里用属性选择器按「圆角 + 描边」的组合命中，优先级高于工具类
+ * （写在 @layer 之外），把圆角与描边统一成胶囊 + 无硬边。
+ * 只改外观，不改高度与内边距，所以不会影响任何页面的布局。
+ */
+select.rounded-md,
+input.rounded-md,
+textarea.rounded-md {
+  border-radius: 9999px;
+  border-color: transparent;
+  background-color: var(--muted);
+}
+
+select.rounded-md:focus-visible,
+input.rounded-md:focus-visible,
+textarea.rounded-md:focus-visible {
+  background-color: #ffffff;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ring) 25%, transparent);
+}
+
+/* 提示条：方角改大圆角，去掉硬描边 */
+div.rounded-md.border {
+  border-radius: 1rem;
+  border-color: transparent;
+}
+
+/* ===== 安全区（配合 layout.tsx 的 viewportFit: cover） =====
+ * 刘海屏 / 手势条设备上，内容默认会被遮挡。统一提供垫片工具类，
+ * 页面按需加到顶栏 / 底栏 / 全屏容器上。
+ */
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+.px-safe {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* ===== 登录页 ===== */
+.login-page {
+  background:
+    radial-gradient(1200px 600px at 15% -10%, #e8f2ff 0%, transparent 60%),
+    radial-gradient(900px 500px at 100% 100%, #f0eaff 0%, transparent 55%),
+    var(--background);
+  padding-top: max(2.5rem, env(safe-area-inset-top));
+  padding-bottom: max(2.5rem, env(safe-area-inset-bottom));
+  padding-left: max(1rem, env(safe-area-inset-left));
+  padding-right: max(1rem, env(safe-area-inset-right));
+}
+
+.login-glow {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(60px);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.login-glow-a {
+  top: -6rem;
+  left: -4rem;
+  width: 18rem;
+  height: 18rem;
+  background: rgba(59, 158, 255, 0.2);
+}
+.login-glow-b {
+  right: -5rem;
+  bottom: -6rem;
+  width: 20rem;
+  height: 20rem;
+  background: rgba(107, 124, 255, 0.16);
+}
+
+.login-brand-icon {
+  background: linear-gradient(145deg, #7cc4ff 0%, #3b9eff 55%, #2b86f5 100%);
+  box-shadow:
+    0 10px 24px rgba(59, 158, 255, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.login-card {
+  /* 卡片本身已有 backdrop-blur，这里补一层细腻内高光 */
+  box-shadow:
+    var(--shadow-pop),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.login-error {
+  animation: login-shake 0.32s ease-in-out;
+}
+@keyframes login-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+/* 尊重系统「减少动态效果」设置 */
+@media (prefers-reduced-motion: reduce) {
+  .login-error {
+    animation: none;
+  }
+}
+
+/* ===== 单据打印 ===== */
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* 工具条、导航等非正文元素一律不打印 */
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    border: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  /* 表格跨页时表头重复、行不被截断 */
+  thead {
+    display: table-header-group;
+  }
+
+  tr,
+  td,
+  th {
+    page-break-inside: avoid;
+  }
+}
