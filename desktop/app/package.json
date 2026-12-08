@@ -4,6 +4,10 @@
   "description": "元良科技门店经营管理系统桌面版（本机一体机）",
   "main": "main.js",
   "author": "元良科技",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/YiRenYuanLiang/-"
+  },
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
@@ -37,6 +41,7 @@
         "to": "pgdata-template"
       }
     ],
+    "afterPack": "./after-pack.cjs",
     "win": {
       "target": [
         {

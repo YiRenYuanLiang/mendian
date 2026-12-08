@@ -24,6 +24,12 @@
 # production
 /build
 
+# Electron desktop build dependencies and generated runtime assets
+/desktop/app/node_modules/
+/desktop/build/node_modules/
+/desktop/app/resources/
+/desktop/dist-installer/
+
 # misc
 .DS_Store
 *.pem
