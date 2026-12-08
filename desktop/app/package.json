@@ -33,6 +33,10 @@
         "to": "server"
       },
       {
+        "from": "resources/server/node_modules",
+        "to": "server/node_modules"
+      },
+      {
         "from": "resources/pg-bin",
         "to": "pg-bin"
       },
